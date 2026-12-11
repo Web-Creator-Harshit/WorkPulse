@@ -1,0 +1,37 @@
+﻿# Environment variables and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+**/secrets/
+**/*secret*
+**/*credentials*
+
+# Java / Maven
+**/target/
+*.jar
+*.war
+
+# Node / React
+**/node_modules/
+**/dist/
+**/build/
+
+# IDE and OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Uploads and local data
+backend/uploads/
+
+!**/.env.example
+
+# Local backups and debugging files
+backend/*.backup
+backend/build-error.txt

@@ -1,0 +1,15 @@
+@tailwind base;@tailwind components;@tailwind utilities;
+body{@apply bg-slate-50 text-slate-800 antialiased}
+.inp{@apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:bg-slate-100 disabled:text-slate-500}
+
+/* ---- animated auth page ---- */
+@keyframes wp-float { 0%,100% { transform: translateY(0) scale(1) } 50% { transform: translateY(-26px) scale(1.06) } }
+@keyframes wp-fade-up { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: none } }
+@keyframes wp-gradient { 0% { background-position: 0% 50% } 50% { background-position: 100% 50% } 100% { background-position: 0% 50% } }
+.animate-float { animation: wp-float 8s ease-in-out infinite }
+.animate-fade-up { animation: wp-fade-up .5s ease both }
+.auth-bg { background: linear-gradient(135deg, #eff6ff, #dbeafe, #e0e7ff, #eff6ff); background-size: 300% 300%; animation: wp-gradient 14s ease infinite }
+@media (prefers-reduced-motion: reduce) {
+  .animate-float, .animate-fade-up, .auth-bg { animation: none }
+  .auth-card * { transition-duration: .01ms !important }
+}

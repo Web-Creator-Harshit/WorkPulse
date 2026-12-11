@@ -1,0 +1,7 @@
+logging:
+  level:
+    com.workpulse: INFO
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
