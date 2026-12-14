@@ -1,4 +1,4 @@
-# WorkPulse – Employee Daily Activity & Work Log Management System
+# WorkPulse – Employees' Daily Activity & Work Log Management System
 
     workpulse/
       backend/    Spring Boot 3 + PostgreSQL  ->  cd backend && docker compose up --build   (http://localhost:8000)   |  tests: mvn test
