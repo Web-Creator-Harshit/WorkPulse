@@ -1,37 +1,28 @@
-﻿# Environment variables and secrets
+# secrets & local config - never commit
 .env
 .env.*
-**/.env
-**/.env.*
-**/secrets/
-**/*secret*
-**/*credentials*
-
-# Java / Maven
-**/target/
-*.jar
-*.war
-
-# Node / React
-**/node_modules/
-**/dist/
-**/build/
-
-# IDE and OS
+!.env.example
+*.pem
+*.key
+# build output
+backend/target/
+frontend/node_modules/
+frontend/dist/
 .idea/
 .vscode/
-*.iml
-.DS_Store
-Thumbs.db
-
-# Logs
 *.log
+build-error.txt
 
-# Uploads and local data
-backend/uploads/
 
+
+# Additional sensitive files - NEVER commit
+**/.env
+**/.env.*
 !**/.env.example
-
-# Local backups and debugging files
-backend/*.backup
-backend/build-error.txt
+**/credentials.txt
+**/secrets.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks

@@ -17,6 +17,6 @@ public class EmployeeController {
   public LogResponse edit(@AuthenticationPrincipal AuthUser me, @PathVariable Long id, @Valid @RequestBody LogRequest r) { return logs.editOwn(me, id, r); }
   // Profile endpoints are open to both roles so admins can change their own password too
   @GetMapping("/profile") @PreAuthorize("hasAnyRole('ADMIN','EMPLOYEE')") public UserInfo profile(@AuthenticationPrincipal AuthUser me) { return auth.profile(me); }
-  @PutMapping("/password") @ResponseStatus(HttpStatus.NO_CONTENT) @PreAuthorize("hasAnyRole('ADMIN','EMPLOYEE')")
-  public void password(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody ChangePasswordRequest r) { auth.changePassword(me, r); }
+  @PutMapping("/password") @PreAuthorize("hasAnyRole('ADMIN','EMPLOYEE')")   // returns a fresh token: the old one is revoked by the change
+  public LoginResponse password(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody ChangePasswordRequest r) { return auth.changePassword(me, r); }
 }

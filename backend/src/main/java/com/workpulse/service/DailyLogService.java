@@ -2,7 +2,7 @@ package com.workpulse.service;
 import com.workpulse.domain.*; import com.workpulse.dto.Dtos.*; import com.workpulse.exception.ApiException; import com.workpulse.repository.*; import com.workpulse.security.AuthUser; import com.workpulse.util.PageUtil;
 import jakarta.persistence.criteria.Predicate; import org.springframework.beans.factory.annotation.Value; import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.*; import org.springframework.data.jpa.domain.Specification; import org.springframework.stereotype.Service; import org.springframework.transaction.annotation.Transactional;
-import java.time.*; import java.util.*;
+import com.workpulse.util.Sanitizer; import java.time.*; import java.util.*;
 @Service @Transactional
 public class DailyLogService {
   private static final String DUPLICATE = "Today's log has already been submitted. You can edit it until the deadline.";
@@ -54,7 +54,7 @@ public class DailyLogService {
   public LogResponse adminGet(Long id) { return LogResponse.from(logs.findById(id).filter(DailyLog::isActive).orElseThrow(() -> ApiException.notFound("Log not found")), true, true); }
   public LogResponse adminEdit(AuthUser admin, Long id, LogRequest req) {   // admin may edit any time (audited)
     DailyLog log = logs.findById(id).filter(DailyLog::isActive).orElseThrow(() -> ApiException.notFound("Log not found"));
-    apply(log, req); audit.log(admin.id(), "LOG_EDITED", "DAILY_LOG", id, "by=admin"); return LogResponse.from(log, true, true); }
+    apply(log, req); audit.log(admin.id(), "LOG_EDITED", "DAILY_LOG", id, "by=admin, owner=" + log.getUser().getId() + ", date=" + log.getLogDate()); return LogResponse.from(log, true, true); }
   public void adminDelete(AuthUser admin, Long id) {   // soft delete only
     DailyLog log = logs.findById(id).orElseThrow(() -> ApiException.notFound("Log not found"));
     if (log.isActive()) { log.setActive(false); audit.log(admin.id(), "LOG_DELETED", "DAILY_LOG", id, "date=" + log.getLogDate()); } }
@@ -65,7 +65,7 @@ public class DailyLogService {
   /** FR-ADM-003: approve / reject (optional reason). Audited. */
   public LogResponse review(AuthUser admin, Long id, ReviewStatus decision, String reason) {
     DailyLog log = logs.findById(id).filter(DailyLog::isActive).orElseThrow(() -> ApiException.notFound("Log not found"));
-    log.setReviewStatus(decision); log.setReviewReason(decision == ReviewStatus.REJECTED && reason != null && !reason.isBlank() ? reason.trim() : null);
+    log.setReviewStatus(decision); log.setReviewReason(decision == ReviewStatus.REJECTED ? Sanitizer.optional(reason) : null);
     log.setReviewedBy(admin.id()); log.setReviewedAt(Instant.now());
     audit.log(admin.id(), decision == ReviewStatus.APPROVED ? "LOG_APPROVED" : "LOG_REJECTED", "DAILY_LOG", id, log.getReviewReason() == null ? null : "reason=" + log.getReviewReason());
     return LogResponse.from(log, true, true); }
@@ -73,9 +73,12 @@ public class DailyLogService {
   // ---------------- helpers ----------------
   private static final Sort SORT = Sort.by(Sort.Direction.DESC, "logDate").and(Sort.by(Sort.Direction.DESC, "id"));
   private void apply(DailyLog log, LogRequest r) {
-    log.setWorkSummary(r.workSummary().trim()); log.setTotalHours(r.totalHours()); log.setChallenges(r.challenges()); log.setNextDayPlan(r.nextDayPlan()); log.setRemarks(r.remarks());
+    String summary = Sanitizer.text(r.workSummary()); if (summary == null || summary.isEmpty()) throw ApiException.badRequest("Work summary is required");
+    log.setWorkSummary(summary); log.setTotalHours(r.totalHours()); log.setChallenges(Sanitizer.optional(r.challenges())); log.setNextDayPlan(Sanitizer.optional(r.nextDayPlan())); log.setRemarks(Sanitizer.optional(r.remarks()));
     log.getTasks().clear();   // orphanRemoval deletes the old tasks
-    if (r.tasks() != null) r.tasks().forEach(t -> log.getTasks().add(Task.builder().dailyLog(log).title(t.title().trim()).description(t.description()).status(t.status()).hours(t.hours()).build())); }
+    if (r.tasks() != null) r.tasks().forEach(t -> {
+      String title = Sanitizer.line(t.title()); if (title == null || title.isEmpty()) throw ApiException.badRequest("Task title is required");
+      log.getTasks().add(Task.builder().dailyLog(log).title(title).description(Sanitizer.optional(t.description())).status(t.status()).hours(t.hours()).build()); }); }
   private Specification<DailyLog> spec(Long userId, Long departmentId, LocalDate from, LocalDate to, LogStatus status) {
     return (r, q, cb) -> {
       List<Predicate> p = new ArrayList<>(); p.add(cb.isTrue(r.get("active")));   // soft-deleted logs never listed

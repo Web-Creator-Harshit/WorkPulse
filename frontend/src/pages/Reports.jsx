@@ -1,11 +1,12 @@
-import { useState } from 'react'; import { format, startOfMonth, endOfMonth, subMonths } from 'date-fns'; import toast from 'react-hot-toast'; import { Download } from 'lucide-react'
-import { adminApi, deptApi } from '../services/api'; import { useFetch } from '../hooks/useFetch'; import { Button, Card, Skeleton, Table, Empty, ErrorBox } from '../components/ui'
+import { useEffect, useState } from 'react'; import { format, startOfMonth, endOfMonth, subMonths } from 'date-fns'; import toast from 'react-hot-toast'; import { Download } from 'lucide-react'
+import { adminApi, deptApi } from '../services/api'; import { useFetch } from '../hooks/useFetch'; import { Button, Card, Skeleton, Table, Empty, ErrorBox, Pagination } from '../components/ui'; import { PAGE_SIZE } from '../utils/format'
 const ymd = (d) => format(d, 'yyyy-MM-dd')
 export default function Reports() {
   const now = new Date(), [from, setFrom] = useState(ymd(startOfMonth(now))), [to, setTo] = useState(ymd(now)), [dept, setDept] = useState(''), [emp, setEmp] = useState(''), [busy, setBusy] = useState('')
   const depts = useFetch(deptApi.list), emps = useFetch(() => adminApi.employees({ size: 100 }))
   const params = { from, to, departmentId: dept || undefined, employeeId: emp || undefined }
   const { data, loading, error, reload } = useFetch(() => adminApi.report(params), [from, to, dept, emp])
+  const [page, setPage] = useState(1); useEffect(() => { setPage(1) }, [from, to, dept, emp])
   const sum = (k) => data?.rows?.reduce((a, r) => a + Number(r[k]), 0) ?? 0
   const download = async (fmt) => { setBusy(fmt); try { const blob = await adminApi.exportReport(params, fmt); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `workpulse-report-${from}_${to}.${fmt}`; a.click(); URL.revokeObjectURL(url) }
     catch { toast.error('Export failed. Please try again.') } finally { setBusy('') } }
@@ -21,7 +22,7 @@ export default function Reports() {
         {error && <ErrorBox message={error} onRetry={reload} />}
         {loading ? <Skeleton /> : !data?.rows?.length ? <Empty text="No data found for the selected range." /> : <>
           <p className="mb-2 text-xs text-slate-500">Working days (Mon–Fri, up to today): {data.workingDays} · Total submitted {sum('submitted')} · Late {sum('late')} · Missing {sum('missing')} · Hours {sum('totalHours').toFixed(1)}</p>
-          <Table heads={['Employee', 'Department', 'Working days', 'Submitted', 'Late', 'Missing', 'Total hrs', 'Avg hrs']}>{data.rows.map((r) => (<tr key={r.employeeId}><td className="px-3 py-2 font-medium">{r.employee}</td><td className="px-3 py-2">{r.department || '—'}</td>
-            <td className="px-3 py-2">{r.workingDays}</td><td className="px-3 py-2">{r.submitted}</td><td className="px-3 py-2">{r.late}</td><td className="px-3 py-2">{r.missing}</td><td className="px-3 py-2">{r.totalHours}</td><td className="px-3 py-2">{r.avgHours}</td></tr>))}</Table></>}
+          <Table heads={['Employee', 'Department', 'Working days', 'Submitted', 'Late', 'Missing', 'Total hrs', 'Avg hrs']}>{data.rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((r) => (<tr key={r.employeeId}><td className="px-3 py-2 font-medium">{r.employee}</td><td className="px-3 py-2">{r.department || '—'}</td>
+            <td className="px-3 py-2">{r.workingDays}</td><td className="px-3 py-2">{r.submitted}</td><td className="px-3 py-2">{r.late}</td><td className="px-3 py-2">{r.missing}</td><td className="px-3 py-2">{r.totalHours}</td><td className="px-3 py-2">{r.avgHours}</td></tr>))}</Table><Pagination page={page} total={data.rows.length} size={PAGE_SIZE} onChange={setPage} /></>}
       </Card></div>)
 }

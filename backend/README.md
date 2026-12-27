@@ -3,10 +3,10 @@ Java 17 · Spring Boot 3.2 · PostgreSQL 16 · Flyway · JWT
 
 ## Run
     docker compose up --build        # API on http://localhost:8000, health: /actuator/health
-Local (needs Postgres): `mvn spring-boot:run` (env: DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET, CORS_ALLOWED_ORIGINS)
+Local (needs Postgres): copy `.env.example` to `.env`, fill it in, then `mvn spring-boot:run` (all secrets come from env / `.env`; see SECURITY.md)
 
-Profiles: `dev` (default) seeds data + has a default JWT secret; `prod` seeds nothing and REQUIRES `JWT_SECRET` (32+ chars).
-Seed logins: admin@workpulse.local / Admin@123 · aarav@workpulse.local (and others) / Employee@123
+Profiles: `dev` (default; random one-time JWT secret if `JWT_SECRET` unset) and `prod` (REQUIRES `JWT_SECRET` 32+ chars and `CORS_ALLOWED_ORIGINS`, never seeds demo data).
+First admin: `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`; optional demo data: `SEED_DEMO_DATA=true` + `SEED_DEMO_PASSWORD`.
 
 ## Notes
 - Pagination: `page` is 1-based, `size` max 100; responses `{items,total,page,size,totalPages}`.
@@ -27,3 +27,6 @@ Seed logins: admin@workpulse.local / Admin@123 · aarav@workpulse.local (and oth
 - Reminders + admin digest: scheduled every minute on Mon-Fri; settings via `GET/PUT /api/admin/settings`.
   Email is sent only when SPRING_MAIL_HOST (+ PORT/USERNAME/PASSWORD, SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true, SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true, MAIL_FROM) are set; otherwise it only logs.
 - Tests: `mvn test` (JUnit 5 + Mockito: one-log-per-day, deadline/late, identity-from-token, soft delete, reports, rate limiter).
+
+## Security + Phase 3 additions
+- See `../SECURITY.md`. New endpoints (admin): `GET /api/admin/analytics?days=`, `GET /api/admin/employees/{id}/performance`, `GET /api/admin/notifications`; `POST /api/auth/logout`. `/api/auth/register` is removed; `POST /api/auth/signup` files a request (admin approval via `GET/PUT /api/admin/signup-requests[/{id}/approve|reject]`). `PUT /api/employee/password` now returns `{token,user}`.

@@ -1,91 +1,112 @@
-import { forwardRef, useEffect, useState } from 'react'; import { useForm } from 'react-hook-form'; import { zodResolver } from '@hookform/resolvers/zod'; import { z } from 'zod'; import toast from 'react-hot-toast'
-import { Activity, Mail, Lock, User, Eye, EyeOff, CheckCircle2 } from 'lucide-react'
-import { authApi, errMsg } from '../services/api'; import { useAuth } from '../store/auth'; import { Button, ErrorBox } from '../components/ui'
+import { forwardRef, useCallback, useEffect, useState } from 'react'; import { useSearchParams } from 'react-router-dom'; import { useForm } from 'react-hook-form'; import { zodResolver } from '@hookform/resolvers/zod'; import { z } from 'zod'
+import { Activity, Mail, Lock, Eye, EyeOff, User, Briefcase, ChevronDown, Info, Clock, BarChart3, ShieldCheck, WifiOff, RefreshCw, Send, UserCheck, LogIn } from 'lucide-react'
+import { authApi, errMsg, pingBackend, API_BASE } from '../services/api'; import { useAuth } from '../store/auth'; import { Button, ErrorBox } from '../components/ui'; import { passwordRule, strength } from '../utils/password'; import { JOB_ROLES, jobRoleLabel } from '../utils/jobRoles'
 
-const signInSchema = z.object({ email: z.string().email('Enter a valid email address'), password: z.string().min(1, 'Password is required') })
-const signUpSchema = z.object({
-  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100, 'Name is too long'),
-  email: z.string().email('Enter a valid email address'), password: z.string().min(8, 'Must be at least 8 characters').max(72, 'Maximum 72 characters'), confirm: z.string(),
-}).refine((v) => v.password === v.confirm, { path: ['confirm'], message: 'Passwords do not match' })
+const loginSchema = z.object({ email: z.string().trim().email('Enter a valid email address').max(150), password: z.string().min(1, 'Password is required').max(72) })
+const signupSchema = z.object({
+  name: z.string().trim().min(2, 'Enter your full name').max(100).regex(/^[^<>]*$/, 'Name must not contain < or >'), email: z.string().trim().email('Enter a valid email address').max(150),
+  jobRole: z.string().min(1, 'Please select your role'), password: passwordRule, confirm: z.string() }).refine((v) => v.password === v.confirm, { path: ['confirm'], message: 'Passwords do not match' })
 
-function useMedia(q) {
-  const [m, setM] = useState(() => window.matchMedia(q).matches)
-  useEffect(() => { const mq = window.matchMedia(q), h = (e) => setM(e.matches); mq.addEventListener('change', h); return () => mq.removeEventListener('change', h) }, [q])
-  return m
-}
-const strength = (p = '') => [p.length >= 8, /[a-z]/.test(p) && /[A-Z]/.test(p), /\d/.test(p), /[^A-Za-z0-9]/.test(p)].filter(Boolean).length
-
-const IconInput = forwardRef(function IconInput({ icon: Icon, error, right, ...p }, ref) {
-  return (<div><div className="relative"><Icon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-    <input ref={ref} className={`inp pl-10 ${right ? 'pr-10' : ''} ${error ? 'border-red-400' : ''}`} {...p} />{right}</div>
-    {error && <p className="animate-fade-up mt-1 text-xs text-red-600">{error}</p>}</div>)
+/** Input with a leading icon. `inp-icon` / `inp-icon-r` reserve room for the icons so they never overlap the typed text. */
+const IconInput = forwardRef(function IconInput({ icon: Icon, error, right, className = '', ...p }, ref) {
+  return (<div><div className="relative"><Icon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+    <input ref={ref} className={`inp inp-icon ${right ? 'inp-icon-r' : ''} ${error ? '!border-red-400' : ''} ${className}`} aria-invalid={!!error} {...p} />{right}</div>
+    {error && <p className="mt-1 text-xs text-red-600">{error}</p>}</div>)
 })
-const EyeBtn = ({ show, onClick }) => <button type="button" tabIndex={-1} aria-label={show ? 'Hide password' : 'Show password'} onClick={onClick} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">{show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
-const Heading = ({ title, sub }) => <div className="animate-fade-up text-center"><Activity className="mx-auto h-9 w-9 text-brand-600" /><h1 className="mt-2 text-2xl font-bold">{title}</h1><p className="text-sm text-slate-500">{sub}</p></div>
-
-function SignInForm({ notice, prefill, pad }) {
-  const login = useAuth((s) => s.login), [err, setErr] = useState(''), [show, setShow] = useState(false)
-  const { register, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(signInSchema), defaultValues: { email: prefill || '' } })
-  useEffect(() => { if (prefill) setValue('email', prefill) }, [prefill])
-  const submit = async (v) => { setErr(''); try { const r = await authApi.login(v); login(r.token, r.user) } catch (e) { setErr(e.response?.status === 401 ? 'Invalid email or password.' : errMsg(e)) } }
+const PasswordToggle = ({ show, onToggle }) => <button type="button" tabIndex={-1} aria-label={show ? 'Hide password' : 'Show password'} onClick={onToggle} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">{show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
+const BARS = ['bg-red-400', 'bg-orange-400', 'bg-yellow-400', 'bg-green-500']
+function StrengthMeter({ value }) {
+  const s = strength(value); if (!value) return null
+  return (<div className="mt-2 flex items-center gap-2" aria-live="polite"><div className="flex flex-1 gap-1">{[0, 1, 2, 3].map((i) => <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${i < s ? BARS[Math.max(0, s - 1)] : 'bg-slate-200'}`} />)}</div>
+    <span className="w-14 text-right text-xs text-slate-500">{['Weak', 'Weak', 'Fair', 'Good', 'Strong'][s]}</span></div>)
+}
+function BrandPanel({ mode }) {
+  const signin = [[Clock, 'Log your day in minutes'], [BarChart3, 'See your progress and trends'], [ShieldCheck, 'Secure, role-based access']]
+  const steps = [[Send, 'Request access', 'Enter your details and choose your role'], [UserCheck, 'Admin approval', 'Your administrator reviews the request'], [LogIn, 'Start logging', 'Sign in and submit your daily work log']]
   return (
-    <form onSubmit={handleSubmit(submit)} noValidate className={`flex h-full flex-col justify-center gap-4 ${pad}`}>
-      <Heading title="Welcome back" sub="Sign in to log your day" />
-      {notice && <div className="animate-fade-up flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700"><CheckCircle2 className="h-4 w-4 shrink-0" />{notice}</div>}
-      {err && <ErrorBox message={err} />}
-      <IconInput icon={Mail} type="email" autoComplete="email" placeholder="Email" error={errors.email?.message} {...register('email')} />
-      <IconInput icon={Lock} type={show ? 'text' : 'password'} autoComplete="current-password" placeholder="Password" error={errors.password?.message} right={<EyeBtn show={show} onClick={() => setShow(!show)} />} {...register('password')} />
-      <Button type="submit" loading={isSubmitting} className="w-full">Sign in</Button>
+    <div className="relative hidden overflow-hidden bg-gradient-to-br from-brand-700 via-indigo-600 to-violet-600 p-10 text-white md:flex md:flex-col md:justify-between">
+      <div className="animate-float absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10" /><div className="animate-float-slow absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-white/10" style={{ animationDelay: '1s' }} /><div className="animate-float absolute bottom-28 right-6 h-20 w-20 rounded-full bg-white/10" style={{ animationDelay: '2s' }} />
+      <div className="relative flex items-center gap-2 text-xl font-bold"><Activity className="h-7 w-7" />WorkPulse</div>
+      <div key={mode} className="relative animate-slide-in">
+        <h2 className="whitespace-pre-line text-3xl font-bold leading-tight">{mode === 'signin' ? 'Track your work.\nOwn your day.' : 'Join your team on WorkPulse'}</h2>
+        <p className="mt-2 text-sm text-blue-100">{mode === 'signin' ? 'Sign in to submit today’s work log and keep your team in the loop.' : 'New here? Request access in three simple steps.'}</p>
+        <ul className="mt-6 space-y-4">{(mode === 'signin' ? signin.map(([I, t]) => [I, t]) : steps).map(([I, t, d], i) => (
+          <li key={t} className="flex items-start gap-3 animate-slide-in" style={{ animationDelay: `${i * 90}ms` }}><span className="rounded-lg bg-white/15 p-2"><I className="h-4 w-4" /></span><span><span className="block text-sm font-semibold">{mode === 'signup' ? `${i + 1}. ${t}` : t}</span>{d && <span className="block text-xs text-blue-100">{d}</span>}</span></li>))}</ul>
+      </div>
+      <p className="relative text-xs text-blue-200">© WorkPulse · Employee daily activity & work log management</p>
+    </div>)
+}
+function BackendBanner({ onRetry, checking }) {
+  let origin = API_BASE; try { origin = new URL(API_BASE).origin } catch { /* keep as is */ }
+  return (<div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="alert"><div className="flex items-center gap-2 font-medium"><WifiOff className="h-4 w-4 shrink-0" />Can’t reach the server at {origin}</div>
+    <ol className="mt-1 list-decimal space-y-0.5 pl-9 text-xs"><li>Start PostgreSQL (e.g. <code>docker compose up -d db</code> in the backend folder).</li><li>Start the backend (<code>start-backend.bat</code>, or <code>mvn spring-boot:run</code>).</li><li>Open <code>{origin}/actuator/health</code> – it should show <code>UP</code>.</li></ol>
+    <button type="button" onClick={onRetry} disabled={checking} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold underline disabled:opacity-60"><RefreshCw className={`h-3 w-3 ${checking ? 'animate-spin' : ''}`} />Check again</button></div>)
+}
+function SignInForm({ onSwitch, notice, serverUp, recheck }) {
+  const login = useAuth((s) => s.login), [err, setErr] = useState(null), [show, setShow] = useState(false)
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(loginSchema) })
+  // 401: the backend answers identically for unknown email and wrong password (no account enumeration). 403: correct password but request pending / rejected / deactivated.
+  const submit = async (v) => { setErr(null); try { const r = await authApi.login(v); login(r.token, r.user) } catch (e) {
+    const st = e.response?.status; if (!e.response) recheck(); setErr({ text: st === 401 ? 'Invalid email or password.' : errMsg(e), tone: st === 403 ? 'info' : 'error' }) } }
+  return (
+    <form onSubmit={handleSubmit(submit)} noValidate className="animate-slide-in space-y-4">
+      <div><h1 className="text-2xl font-bold text-slate-900">Welcome back</h1><p className="text-sm text-slate-500">Sign in to log your day</p></div>
+      {notice && !err && <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-700"><Info className="h-4 w-4 shrink-0" />{notice}</div>}
+      {err && (err.tone === 'info' ? <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800"><Info className="mt-0.5 h-4 w-4 shrink-0" />{err.text}</div> : <ErrorBox message={err.text} />)}
+      {serverUp === false && <BackendBanner onRetry={recheck} />}
+      <IconInput icon={Mail} type="email" autoComplete="username" placeholder="Email address" error={errors.email?.message} {...register('email')} />
+      <IconInput icon={Lock} type={show ? 'text' : 'password'} autoComplete="current-password" placeholder="Password" error={errors.password?.message} right={<PasswordToggle show={show} onToggle={() => setShow(!show)} />} {...register('password')} />
+      <Button type="submit" loading={isSubmitting} className="w-full !py-2.5">Sign in</Button>
+      <p className="text-center text-sm text-slate-500">New here? <button type="button" onClick={onSwitch} className="font-semibold text-brand-600 hover:underline">Create an account</button></p>
     </form>)
 }
-
-function SignUpForm({ onRegistered, pad }) {
+function SignUpForm({ onSwitch, onDone, serverUp, recheck }) {
   const [err, setErr] = useState(''), [show, setShow] = useState(false)
-  const { register, handleSubmit, watch, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(signUpSchema) })
-  const score = strength(watch('password'))
-  const submit = async (v) => { setErr(''); try { await authApi.register({ name: v.name.trim(), email: v.email.trim(), password: v.password }); toast.success('Account created successfully! Please sign in.'); onRegistered(v.email.trim()) } catch (e) { setErr(errMsg(e)) } }
+  const { register, handleSubmit, watch, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(signupSchema), defaultValues: { jobRole: '' } })
+  const submit = async ({ name, email, password, jobRole }) => { setErr(''); try { await authApi.signup({ name, email, password, jobRole }); onDone(jobRole) } catch (e) { if (!e.response) recheck(); setErr(errMsg(e)) } }
   return (
-    <form onSubmit={handleSubmit(submit)} noValidate className={`flex h-full flex-col justify-center gap-3 ${pad}`}>
-      <Heading title="Create account" sub="Create your new account" />
-      {err && <ErrorBox message={err} />}
-      <IconInput icon={User} autoComplete="name" placeholder="Full name" error={errors.name?.message} {...register('name')} />
-      <IconInput icon={Mail} type="email" autoComplete="email" placeholder="Email" error={errors.email?.message} {...register('email')} />
-      <div><IconInput icon={Lock} type={show ? 'text' : 'password'} autoComplete="new-password" placeholder="Password (min 8 characters)" error={errors.password?.message} right={<EyeBtn show={show} onClick={() => setShow(!show)} />} {...register('password')} />
-        <div className="mt-2 flex gap-1">{[0, 1, 2, 3].map((i) => <span key={i} className={`h-1 flex-1 rounded-full transition-colors duration-300 ${i < score ? ['bg-red-400', 'bg-orange-400', 'bg-yellow-400', 'bg-green-500'][score - 1] : 'bg-slate-200'}`} />)}</div></div>
+    <form onSubmit={handleSubmit(submit)} noValidate className="animate-slide-in space-y-3.5">
+      <div><h1 className="text-2xl font-bold text-slate-900">Create your account</h1><p className="text-sm text-slate-500">An administrator approves new accounts before you can sign in</p></div>
+      {err && <ErrorBox message={err} />}{serverUp === false && <BackendBanner onRetry={recheck} />}
+      <IconInput icon={User} type="text" autoComplete="name" placeholder="Full name" error={errors.name?.message} {...register('name')} />
+      <IconInput icon={Mail} type="email" autoComplete="email" placeholder="Work email" error={errors.email?.message} {...register('email')} />
+      <div><div className="relative"><Briefcase className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <select className={`inp inp-icon inp-icon-r appearance-none ${errors.jobRole ? '!border-red-400' : ''}`} aria-label="Your role" {...register('jobRole')}><option value="">Select your role</option>{JOB_ROLES.map(([c, l]) => <option key={c} value={c}>{l}</option>)}</select>
+        <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /></div>{errors.jobRole && <p className="mt-1 text-xs text-red-600">{errors.jobRole.message}</p>}</div>
+      <div><IconInput icon={Lock} type={show ? 'text' : 'password'} autoComplete="new-password" placeholder="Password" error={errors.password?.message} right={<PasswordToggle show={show} onToggle={() => setShow(!show)} />} {...register('password')} />
+        <StrengthMeter value={watch('password')} />{!errors.password && <p className="mt-1 text-xs text-slate-500">8+ characters with upper-case, lower-case and a number.</p>}</div>
       <IconInput icon={Lock} type={show ? 'text' : 'password'} autoComplete="new-password" placeholder="Confirm password" error={errors.confirm?.message} {...register('confirm')} />
-      <Button type="submit" loading={isSubmitting} className="w-full">Sign up</Button>
+      <Button type="submit" loading={isSubmitting} className="w-full !py-2.5">Request access</Button>
+      <p className="text-center text-sm text-slate-500">Already have an account? <button type="button" onClick={onSwitch} className="font-semibold text-brand-600 hover:underline">Sign in</button></p>
     </form>)
 }
-
+function Submitted({ role, onBack }) {
+  return (
+    <div className="animate-slide-in flex flex-col items-center py-6 text-center">
+      <span className="animate-pop animate-pulse-ring flex h-20 w-20 items-center justify-center rounded-full bg-green-100"><svg viewBox="0 0 24 24" className="h-10 w-10 text-green-600" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path className="check-draw" d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
+      <h1 className="mt-5 text-2xl font-bold text-slate-900">Request sent!</h1>
+      <p className="mt-2 max-w-xs text-sm text-slate-600">Your request to join as <span className="font-semibold">{jobRoleLabel(role)}</span> has been sent to the administrator. You can sign in as soon as it is approved.</p>
+      <Button className="mt-6 w-full max-w-xs !py-2.5" onClick={onBack}>Back to sign in</Button></div>)
+}
 export default function Login() {
-  const [mode, setMode] = useState('signin'), [notice, setNotice] = useState(''), [prefill, setPrefill] = useState(''), desktop = useMedia('(min-width: 768px)'), signup = mode === 'signup'
-  const go = (m) => { if (m === 'signup') setNotice(''); setMode(m) }
-  const registered = (email) => { setPrefill(email); setNotice('Account created successfully! Please sign in with your email and password.'); setMode('signin') }
-  const blob = (cls, delay) => <span className={`animate-float pointer-events-none absolute rounded-full ${cls}`} style={{ animationDelay: delay }} />
+  const [mode, setMode] = useState('signin'), [submittedRole, setSubmittedRole] = useState(null), [serverUp, setServerUp] = useState(null), [params] = useSearchParams()
+  const recheck = useCallback(() => { setServerUp(null); return pingBackend().then(setServerUp) }, [])
+  useEffect(() => { recheck() }, [recheck])
+  const switchTo = (m) => { setSubmittedRole(null); setMode(m) }
   return (
     <div className="auth-bg relative flex min-h-screen items-center justify-center overflow-hidden p-4">
-      {blob('-left-16 top-10 h-64 w-64 bg-brand-500/20 blur-2xl', '0s')}{blob('-right-10 bottom-10 h-72 w-72 bg-indigo-400/20 blur-2xl', '2s')}
-      {desktop ? (
-        <div className="auth-card relative z-10 h-[620px] w-full max-w-4xl overflow-hidden rounded-3xl bg-white shadow-2xl">
-          <div aria-hidden={signup} {...(signup ? { inert: '' } : {})} className={`absolute left-0 top-0 h-full w-1/2 transition-all duration-700 ease-in-out ${signup ? 'pointer-events-none z-10 translate-x-full opacity-0' : 'z-20 opacity-100'}`}><SignInForm notice={notice} prefill={prefill} pad="px-12" /></div>
-          <div aria-hidden={!signup} {...(!signup ? { inert: '' } : {})} className={`absolute left-0 top-0 h-full w-1/2 transition-all duration-700 ease-in-out ${signup ? 'z-30 translate-x-full opacity-100' : 'pointer-events-none z-10 opacity-0'}`}><SignUpForm onRegistered={registered} pad="px-12" /></div>
-          <div className={`absolute left-1/2 top-0 z-40 h-full w-1/2 overflow-hidden transition-transform duration-700 ease-in-out ${signup ? '-translate-x-full' : ''}`}>
-            <div className="relative h-full overflow-hidden bg-gradient-to-br from-brand-600 via-brand-700 to-brand-900 text-white">
-              {blob('-left-12 top-12 h-44 w-44 bg-white/10', '0s')}{blob('right-6 top-1/2 h-28 w-28 bg-white/10', '1.5s')}{blob('-bottom-10 left-1/3 h-52 w-52 bg-white/10', '3s')}
-              <div key={mode} className="animate-fade-up relative flex h-full flex-col items-center justify-center gap-4 px-10 text-center">
-                <Activity className="h-12 w-12 animate-pulse" />
-                <h2 className="text-3xl font-bold">{signup ? 'Already have an account?' : 'New here?'}</h2>
-                <p className="text-sm text-blue-100">{signup ? 'Sign in to your account and submit today\'s work log.' : 'Create an account and start submitting your daily work log.'}</p>
-                <button onClick={() => go(signup ? 'signin' : 'signup')} className="mt-2 rounded-full border-2 border-white px-8 py-2 text-sm font-semibold transition hover:bg-white hover:text-brand-700">{signup ? 'Sign in' : 'Sign up'}</button>
-              </div></div></div>
-        </div>
-      ) : (
-        <div className="auth-card relative z-10 w-full max-w-md overflow-hidden rounded-3xl bg-white p-6 shadow-2xl">
-          <div className="relative mb-6 grid grid-cols-2 rounded-full bg-slate-100 p-1 text-sm font-medium">
-            <span className={`absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-brand-600 shadow transition-transform duration-300 ${signup ? 'translate-x-full' : ''}`} />
-            <button type="button" onClick={() => go('signin')} className={`relative z-10 py-2 transition-colors ${signup ? 'text-slate-600' : 'text-white'}`}>Sign in</button>
-            <button type="button" onClick={() => go('signup')} className={`relative z-10 py-2 transition-colors ${signup ? 'text-white' : 'text-slate-600'}`}>Sign up</button></div>
-          <div key={mode} className="animate-fade-up">{signup ? <SignUpForm onRegistered={registered} pad="" /> : <SignInForm notice={notice} prefill={prefill} pad="" />}</div>
-        </div>)}
-    </div>)
+      <div className="animate-float pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-brand-500/20 blur-3xl" /><div className="animate-float-slow pointer-events-none absolute -right-24 bottom-0 h-80 w-80 rounded-full bg-violet-500/20 blur-3xl" />
+      <div className="auth-card relative z-10 grid w-full max-w-4xl overflow-hidden rounded-3xl bg-white shadow-2xl md:grid-cols-2">
+        <BrandPanel mode={mode} />
+        <div className="p-6 sm:p-10">
+          <div className="mb-3 flex items-center gap-2 text-lg font-bold text-brand-700 md:hidden"><Activity className="h-6 w-6" />WorkPulse</div>
+          {!submittedRole && (
+            <div className="relative mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-sm font-medium" role="tablist">
+              <span aria-hidden className="absolute inset-y-1 left-1 rounded-lg bg-white shadow transition-transform duration-300 ease-out" style={{ width: 'calc(50% - 4px)', transform: mode === 'signup' ? 'translateX(100%)' : 'none' }} />
+              <button type="button" role="tab" aria-selected={mode === 'signin'} onClick={() => switchTo('signin')} className={`relative z-10 rounded-lg py-2 transition-colors ${mode === 'signin' ? 'text-brand-700' : 'text-slate-500'}`}>Sign in</button>
+              <button type="button" role="tab" aria-selected={mode === 'signup'} onClick={() => switchTo('signup')} className={`relative z-10 rounded-lg py-2 transition-colors ${mode === 'signup' ? 'text-brand-700' : 'text-slate-500'}`}>Sign up</button></div>)}
+          {submittedRole ? <Submitted role={submittedRole} onBack={() => switchTo('signin')} />
+            : mode === 'signin' ? <SignInForm key="in" onSwitch={() => switchTo('signup')} notice={params.get('expired') ? 'Your session has expired. Please sign in again.' : ''} serverUp={serverUp} recheck={recheck} />
+            : <SignUpForm key="up" onSwitch={() => switchTo('signin')} onDone={setSubmittedRole} serverUp={serverUp} recheck={recheck} />}
+        </div></div></div>)
 }

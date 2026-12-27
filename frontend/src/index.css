@@ -2,6 +2,10 @@
 body{@apply bg-slate-50 text-slate-800 antialiased}
 .inp{@apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:bg-slate-100 disabled:text-slate-500}
 
+/* Inputs with a leading/trailing icon: declared AFTER .inp (which is unlayered and would otherwise override the Tailwind padding utilities) */
+.inp-icon{padding-left:2.75rem}
+.inp-icon-r{padding-right:2.75rem}
+
 /* ---- animated auth page ---- */
 @keyframes wp-float { 0%,100% { transform: translateY(0) scale(1) } 50% { transform: translateY(-26px) scale(1.06) } }
 @keyframes wp-fade-up { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: none } }
@@ -9,7 +13,18 @@ body{@apply bg-slate-50 text-slate-800 antialiased}
 .animate-float { animation: wp-float 8s ease-in-out infinite }
 .animate-fade-up { animation: wp-fade-up .5s ease both }
 .auth-bg { background: linear-gradient(135deg, #eff6ff, #dbeafe, #e0e7ff, #eff6ff); background-size: 300% 300%; animation: wp-gradient 14s ease infinite }
+@keyframes wp-slide-in { from { opacity: 0; transform: translateX(18px) } to { opacity: 1; transform: none } }
+@keyframes wp-pop { 0% { opacity: 0; transform: scale(.4) } 100% { opacity: 1; transform: scale(1) } }
+@keyframes wp-draw { to { stroke-dashoffset: 0 } }
+@keyframes wp-pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(37,99,235,.35) } 100% { box-shadow: 0 0 0 18px rgba(37,99,235,0) } }
+.animate-slide-in { animation: wp-slide-in .35s ease both }
+.animate-pop { animation: wp-pop .55s cubic-bezier(.2,1.4,.4,1) both }
+.animate-float-slow { animation: wp-float 12s ease-in-out infinite reverse }
+.animate-pulse-ring { animation: wp-pulse-ring 2s ease-out infinite }
+.check-draw { stroke-dasharray: 40; stroke-dashoffset: 40; animation: wp-draw .6s .25s ease forwards }
 @media (prefers-reduced-motion: reduce) {
+  .animate-slide-in, .animate-pop, .animate-float-slow, .animate-pulse-ring { animation: none }
+  .check-draw { animation: none; stroke-dashoffset: 0 }
   .animate-float, .animate-fade-up, .auth-bg { animation: none }
   .auth-card * { transition-duration: .01ms !important }
 }
