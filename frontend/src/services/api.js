@@ -4,7 +4,7 @@ const api = axios.create({ baseURL: API_BASE, timeout: 30000 })
 const apiOrigin = () => { try { return new URL(API_BASE).origin } catch { return API_BASE } }
 /** Is anything answering at the backend address? `no-cors` makes this succeed even if CORS would block the real call, so it tells "server down" apart from "origin not allowed". */
 export const pingBackend = async () => {
-  const c = new AbortController(), t = setTimeout(() => c.abort(), 4000)
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 30000)
   try { await fetch(`${apiOrigin()}/actuator/health`, { mode: 'no-cors', cache: 'no-store', signal: c.signal }); return true } catch { return false } finally { clearTimeout(t) } }
 api.interceptors.request.use((c) => {
   const s = useAuth.getState()
