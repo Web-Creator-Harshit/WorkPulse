@@ -112,7 +112,7 @@ public class SecurityConfig {
                 .addHeaderWriter(
                     new StaticHeadersWriter(
                         "Cross-Origin-Resource-Policy",
-                        "same-site"
+                        "cross-origin"
                     )
                 )
             )
